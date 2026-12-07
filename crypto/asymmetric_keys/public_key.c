@@ -9,6 +9,7 @@
 
 #define pr_fmt(fmt) "PKEY: "fmt
 #include <crypto/akcipher.h>
+#include <crypto/lms.h>
 #include <crypto/public_key.h>
 #include <crypto/sig.h>
 #include <keys/asymmetric-subtype.h>
@@ -142,6 +143,23 @@ software_key_determine_akcipher(const struct public_key *pkey,
 		if (strcmp(hash_algo, "streebog256") != 0 &&
 		    strcmp(hash_algo, "streebog512") != 0)
 			return -EINVAL;
+	} else if (strcmp(pkey->pkey_algo, "hss-lms") == 0) {
+		enum hss_lms_hash hash;
+
+		if (strcmp(encoding, "raw") != 0 || !hash_algo)
+			return -EINVAL;
+
+		if (strcmp(hash_algo, "none") != 0) {
+			if (strcmp(hash_algo, "sha256") == 0)
+				hash = HSS_LMS_HASH_SHA256;
+			else if (strcmp(hash_algo, "shake256") == 0)
+				hash = HSS_LMS_HASH_SHAKE256;
+			else
+				return -EINVAL;
+
+			if (hss_lms_key_hash(pkey->key, pkey->keylen) != hash)
+				return -EKEYREJECTED;
+		}
 	} else if (strcmp(pkey->pkey_algo, "mldsa44") == 0 ||
 		   strcmp(pkey->pkey_algo, "mldsa65") == 0 ||
 		   strcmp(pkey->pkey_algo, "mldsa87") == 0) {
@@ -216,8 +234,8 @@ static int software_key_query(const struct kernel_pkey_params *params,
 
 		len = crypto_sig_keysize(sig);
 		info->key_size = len;
-		info->max_sig_size = crypto_sig_maxsize(sig);
-		info->max_data_size = crypto_sig_digestsize(sig);
+		info->max_sig_size = min_t(unsigned int, crypto_sig_maxsize(sig), U16_MAX);
+		info->max_data_size = min_t(unsigned int, crypto_sig_digestsize(sig), U16_MAX);
 
 		info->supported_ops = KEYCTL_SUPPORTS_VERIFY;
 		if (pkey->key_is_private)

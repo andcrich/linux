@@ -257,15 +257,18 @@ int x509_note_sig_algo(void *context, size_t hdrlen, unsigned char tag,
 	case OID_gost2012Signature512:
 		ctx->cert->sig->hash_algo = "streebog512";
 		goto ecrdsa;
+	case OID_id_alg_hss_lms_hashsig:
+		ctx->cert->sig->pkey_algo = "hss-lms";
+		goto message_signature;
 	case OID_id_ml_dsa_44:
 		ctx->cert->sig->pkey_algo = "mldsa44";
-		goto ml_dsa;
+		goto message_signature;
 	case OID_id_ml_dsa_65:
 		ctx->cert->sig->pkey_algo = "mldsa65";
-		goto ml_dsa;
+		goto message_signature;
 	case OID_id_ml_dsa_87:
 		ctx->cert->sig->pkey_algo = "mldsa87";
-		goto ml_dsa;
+		goto message_signature;
 	}
 
 rsa_pkcs1:
@@ -283,7 +286,7 @@ ecdsa:
 	ctx->cert->sig->encoding = "x962";
 	ctx->sig_algo = ctx->last_oid;
 	return 0;
-ml_dsa:
+message_signature:
 	ctx->cert->sig->algo_takes_data = true;
 	ctx->cert->sig->hash_algo = "none";
 	ctx->cert->sig->encoding = "raw";
@@ -316,6 +319,7 @@ int x509_note_signature(void *context, size_t hdrlen,
 	if (strcmp(ctx->cert->sig->pkey_algo, "rsa") == 0 ||
 	    strcmp(ctx->cert->sig->pkey_algo, "ecrdsa") == 0 ||
 	    strcmp(ctx->cert->sig->pkey_algo, "ecdsa") == 0 ||
+	    ctx->sig_algo == OID_id_alg_hss_lms_hashsig ||
 	    strncmp(ctx->cert->sig->pkey_algo, "mldsa", 5) == 0) {
 		/* Discard the BIT STRING metadata */
 		if (vlen < 1 || *(const u8 *)value != 0)
@@ -488,6 +492,9 @@ int x509_note_params(void *context, size_t hdrlen,
 {
 	struct x509_parse_context *ctx = context;
 
+	if (ctx->last_oid == OID_id_alg_hss_lms_hashsig)
+		return -EBADMSG;
+
 	/*
 	 * AlgorithmIdentifier is used three times in the x509, we should skip
 	 * first and ignore third, using second one which is after subject and
@@ -539,6 +546,9 @@ int x509_extract_key_data(void *context, size_t hdrlen,
 		default:
 			return -ENOPKG;
 		}
+		break;
+	case OID_id_alg_hss_lms_hashsig:
+		ctx->cert->pub->pkey_algo = "hss-lms";
 		break;
 	case OID_id_ml_dsa_44:
 		ctx->cert->pub->pkey_algo = "mldsa44";

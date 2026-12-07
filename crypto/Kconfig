@@ -330,6 +330,17 @@ config CRYPTO_ECRDSA
 	  One of the Russian cryptographic standard algorithms (called GOST
 	  algorithms). Only signature verification is implemented.
 
+config CRYPTO_LMS
+	tristate "HSS/LMS signature verification"
+	select CRYPTO_SIG
+	select CRYPTO_LIB_LMS
+	help
+	  Verify HSS/LMS hash-based signatures using SHA-256 or SHAKE256
+	  with 32-byte output, as specified by RFC 8554 and RFC 9858.
+	  This also enables verification of detached HSS/LMS CMS signatures
+	  through the asymmetric key subsystem. No signing operations are
+	  provided.
+
 config CRYPTO_MLDSA
 	tristate "ML-DSA (Module-Lattice-Based Digital Signature Algorithm)"
 	select CRYPTO_SIG

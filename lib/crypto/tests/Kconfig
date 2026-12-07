@@ -79,6 +79,14 @@ config CRYPTO_LIB_MD5_KUNIT_TEST
 	  KUnit tests for the MD5 cryptographic hash function and its
 	  corresponding HMAC.
 
+config CRYPTO_LIB_LMS_KUNIT_TEST
+	bool "KUnit tests for HSS/LMS"
+	depends on KUNIT=y && CRYPTO_LMS=y && SYSTEM_DATA_VERIFICATION
+	help
+	  Check SHAKE256/256 HSS/LMS against the RFC 9858 test vector.
+	  Exercise detached CMS verification with SHA-256 and SHAKE256/256
+	  signing certificates, including incorrect digests and signatures.
+
 config CRYPTO_LIB_MLDSA_KUNIT_TEST
 	tristate "KUnit tests for ML-DSA" if !KUNIT_ALL_TESTS
 	depends on KUNIT && CRYPTO_LIB_MLDSA

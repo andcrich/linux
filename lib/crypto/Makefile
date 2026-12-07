@@ -201,6 +201,8 @@ libmd5-y := md5.o
 
 ################################################################################
 
+obj-$(CONFIG_CRYPTO_LIB_LMS) += lms.o
+
 obj-$(CONFIG_CRYPTO_LIB_MLDSA) += libmldsa.o
 libmldsa-y := mldsa.o
 

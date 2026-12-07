@@ -85,29 +85,19 @@ EXPORT_SYMBOL_GPL(pkcs7_free_message);
  */
 static int pkcs7_check_authattrs(struct pkcs7_message *msg)
 {
-	struct pkcs7_signed_info *sinfo;
-	bool want = false;
+	struct pkcs7_signed_info *sinfo = msg->signed_infos;
+	bool want;
 
-	sinfo = msg->signed_infos;
 	if (!sinfo)
 		goto inconsistent;
+	want = !!sinfo->authattrs;
+	msg->have_authattrs = want;
 
 #ifdef CONFIG_PKCS7_WAIVE_AUTHATTRS_REJECTION_FOR_MLDSA
 	msg->authattrs_rej_waivable = true;
 #endif
 
-	if (sinfo->authattrs) {
-		want = true;
-		msg->have_authattrs = true;
-#ifdef CONFIG_PKCS7_WAIVE_AUTHATTRS_REJECTION_FOR_MLDSA
-		if (strncmp(sinfo->sig->pkey_algo, "mldsa", 5) != 0)
-			msg->authattrs_rej_waivable = false;
-#endif
-	} else if (sinfo->sig->algo_takes_data) {
-		sinfo->sig->hash_algo = "none";
-	}
-
-	for (sinfo = sinfo->next; sinfo; sinfo = sinfo->next) {
+	for (; sinfo; sinfo = sinfo->next) {
 		if (!!sinfo->authattrs != want)
 			goto inconsistent;
 
@@ -117,8 +107,9 @@ static int pkcs7_check_authattrs(struct pkcs7_message *msg)
 			msg->authattrs_rej_waivable = false;
 #endif
 
-		if (!sinfo->authattrs &&
-		    sinfo->sig->algo_takes_data)
+		/* For HSS/LMS, check the declared hash against the signer key. */
+		if (!sinfo->authattrs && sinfo->sig->algo_takes_data &&
+		    strcmp(sinfo->sig->pkey_algo, "hss-lms") != 0)
 			sinfo->sig->hash_algo = "none";
 	}
 	return 0;
@@ -271,6 +262,9 @@ int pkcs7_sig_note_digest_algo(void *context, size_t hdrlen,
 	case OID_gost2012Digest512:
 		ctx->sinfo->sig->hash_algo = "streebog512";
 		break;
+	case OID_shake256:
+		ctx->sinfo->sig->hash_algo = "shake256";
+		break;
 	case OID_sha3_256:
 		ctx->sinfo->sig->hash_algo = "sha3-256";
 		break;
@@ -287,6 +281,17 @@ int pkcs7_sig_note_digest_algo(void *context, size_t hdrlen,
 	return 0;
 }
 
+int pkcs7_note_algorithm_params(void *context, size_t hdrlen,
+				unsigned char tag, const void *value, size_t vlen)
+{
+	struct pkcs7_parse_context *ctx = context;
+
+	if (ctx->last_oid == OID_id_alg_hss_lms_hashsig ||
+	    ctx->last_oid == OID_shake256)
+		return -EBADMSG;
+	return 0;
+}
+
 /*
  * Note the public key algorithm for the signature.
  */
@@ -295,6 +300,11 @@ int pkcs7_sig_note_pkey_algo(void *context, size_t hdrlen,
 			     const void *value, size_t vlen)
 {
 	struct pkcs7_parse_context *ctx = context;
+
+	/* Only HSS/LMS uses the SHAKE256 digest identifier here. */
+	if (ctx->last_oid != OID_id_alg_hss_lms_hashsig &&
+	    strcmp(ctx->sinfo->sig->hash_algo, "shake256") == 0)
+		return -ENOPKG;
 
 	switch (ctx->last_oid) {
 	case OID_rsaEncryption:
@@ -316,6 +326,16 @@ int pkcs7_sig_note_pkey_algo(void *context, size_t hdrlen,
 	case OID_gost2012PKey512:
 		ctx->sinfo->sig->pkey_algo = "ecrdsa";
 		ctx->sinfo->sig->encoding = "raw";
+		break;
+	case OID_id_alg_hss_lms_hashsig:
+		if (strcmp(ctx->sinfo->sig->hash_algo, "sha256") != 0 &&
+		    strcmp(ctx->sinfo->sig->hash_algo, "shake256") != 0)
+			return -ENOPKG;
+		if (ctx->sinfo->authattrs)
+			return -ENOPKG;
+		ctx->sinfo->sig->pkey_algo = "hss-lms";
+		ctx->sinfo->sig->encoding = "raw";
+		ctx->sinfo->sig->algo_takes_data = true;
 		break;
 	case OID_id_ml_dsa_44:
 		ctx->sinfo->sig->pkey_algo = "mldsa44";

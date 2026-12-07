@@ -165,6 +165,11 @@ config CRYPTO_LIB_MD5
 	  The MD5 and HMAC-MD5 library functions.  Select this if your module
 	  uses any of the functions from <crypto/md5.h>.
 
+config CRYPTO_LIB_LMS
+	tristate
+	select CRYPTO_LIB_SHA256
+	select CRYPTO_LIB_SHA3
+
 config CRYPTO_LIB_MLDSA
 	tristate
 	select CRYPTO_LIB_SHA3
